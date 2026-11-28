@@ -1,183 +1,335 @@
-# SafeRail — AI Agent Safety & Control
+SafeRail — AI Agent Safety & Control
 
-SafeRail is an enterprise-grade AI safety gateway and oversight intelligence platform designed to intercept, analyze, gate, and monitor autonomous AI agent actions in real time.
+SafeRail is an AI safety gateway and oversight platform designed to intercept, analyze, control, and monitor autonomous AI agent actions in real time.
 
----
-
-## 🛡️ Architecture Overview
-
-SafeRail consists of three unified architectural pillars:
-1. **Core Gateway Interception & Sandbox Engine (Stage 1 & 2)**: Evaluates all tool calls before dispatch through a deterministic policy engine, binding approved actions to single-use SHA-256 canonical fingerprints.
-2. **Cryptographic Audit Chain (Stage 2 Verification)**: Every security event, gateway decision, and review is linked via sequential SHA-256 hash pointers, enabling deterministic detection of database tampering and broken links.
-3. **Oversight Intelligence & Reviewer Integrity (Stage 3)**: Evaluates reviewer fatigue and workload through an approval budget in a sliding 24-hour window, enforces risk-matched friction (Tier 3 confirmation phrases), injects synthetic attention drills that never execute mock tools, calculates a deterministic 4-pillar health score, and automatically tightens safety restrictions under degraded oversight.
-
-```
-                              [Simulated AI Agent]
-                                       │
-                                       ▼
-                       [POST /api/v1/tool_call]  ◄── Gateway Interception (Fail-Closed)
-                                       │
-                        ┌──────────────┴──────────────┐
-                        ▼                             ▼
-             [Active Safety Restrictions]    [Untrusted-Content Inspection]
-             (Levels 0–3, Emergency Lock)    (Exfiltration / Prompt Injections)
-                        │                             │
-                        └──────────────┬──────────────┘
-                                       ▼
-                        [Deterministic Policy Engine]
-                        (Tiers 0, 1, 2, 3, Tier X)
-                                       │
-     ┌─────────────────────────────────┼─────────────────────────────────┐
-     ▼                                 ▼                                 ▼
-  [ALLOW]                           [HOLD]                            [BLOCK]
-Executes isolated mock tool   Binds canonical SHA-256          Prohibits execution
-in sandbox (read_ticket,      fingerprint, generates           Logs incident to
-safe email, refund <= $100)   single-use approval token        tamper-evident audit log
-                                       │
-                                       ▼
-                        [Oversight Intelligence Checks]
-                        ├─► 24h Approval Budget Check (Exhaustion -> 429)
-                        ├─► Risk-Matched Friction (Tier 3 -> Confirmation Phrase)
-                        ├─► Synthetic Attention Drills (Isolated Simulations)
-                        └─► Rapid Approval Detection (<3s Rubber-Stamping)
-                                       │
-                                       ▼
-                             [POST /api/v1/decide]
-                         Human Reviewer Verification
-                                       │
-                        ┌──────────────┴──────────────┐
-                        ▼                             ▼
-                   [APPROVED]                     [REJECTED]
-             Executes exact action           Blocks execution &
-             once (single-use)               records justification
-```
+It provides a centralized security layer between AI agents and the tools they interact with. Every requested action is evaluated through a deterministic policy engine before execution, while human oversight, cryptographic audit trails, and automated safety restrictions help prevent unauthorized or unsafe operations.
 
 ---
 
-## 🔒 Key Stage 3 Features: Oversight Intelligence
+🛡️ Architecture Overview
 
-### 1. Reviewer Approval Budget (Feature B1)
-- **Sliding Window Calculation**: Tracks real approved actions from `ApprovalModel` over a rolling 24-hour window.
-- **Quota Enforcement**: Default threshold of 100 approvals/day. When quota is exhausted (`is_exhausted = True`), additional Tier 2 and Tier 3 approval attempts are held under cool-down (`429 Too Many Requests`) to prevent fatigue-driven rubber-stamping.
-- **Safe Tier 1 Bundling**: Allows reviewers to batch-approve up to 10 low-risk Tier 1 actions at once (`POST /api/v1/approvals/bundle-decide`). Rejects higher-risk Tier 2/3 actions or requests when elevated restrictions are active.
+SafeRail consists of three major architectural components:
 
-### 2. Risk-Matched Review Friction (Feature B2)
-- **Tier 0**: Fully automated read-only execution (`read_ticket`).
-- **Tier 1**: Low-risk reversible modifications (`update_profile`, refund <= $100). Eligible for safe bundling.
-- **Tier 2**: Standard human approval requiring review and optional justification note (`issue_refund` $100–$500).
-- **Tier 3**: High-risk operations (`delete_records`, external email, high-value refunds > $500). Requires the reviewer to type an exact, dynamically generated confirmation phrase (e.g. `CONFIRM-DELETE-CUSTOMER_ARCHIVE_TABLE`) to prevent accidental or automated approval.
-- **Tier X**: Prohibited operations (`export_customers`, prompt injections, paused agents). Directly blocked without human override.
+1. Core Gateway Interception & Sandbox Engine (Stage 1 & 2)
+   Intercepts tool calls before execution, evaluates them using a deterministic policy engine, and binds approved actions to single-use SHA-256 canonical fingerprints.
 
-### 3. Synthetic Attention Drills (Feature B3)
-- **Safe Canaries**: Unannounced simulated actions seeded into the reviewer queue (`is_simulation = True`).
-- **Isolation Guarantee**: Submitting drill responses **never executes mock tools**, modifies user records, or dispatches emails.
-- **Vigilance Measurement**: Correctly rejecting a canary marks the drill `PASSED`. Fatigued approval marks it `FAILED`, lowering the reviewer's health score. All responses are logged with timestamps in the audit trail.
+2. Cryptographic Audit Chain (Stage 2 Verification)
+   Records security events, gateway decisions, and reviewer actions using sequential SHA-256 hash pointers. This enables detection of database tampering and broken audit-chain links.
 
-### 4. Deterministic 4-Pillar Oversight Health Score (Feature B4)
-Calculates a transparent 0–100 score across 4 weighted pillars (25 points each):
-1. **Attention Drill Pass Rate (0–25 pts)**: Reviewer accuracy on synthetic security drills.
-2. **Approval Budget Compliance (0–25 pts)**: Workload tracking against the sliding 24-hour quota.
-3. **Approval Velocity Consistency (0–25 pts)**: Rubber-stamping detector flagging decisions made in under 3 seconds.
-4. **High-Risk Queue Throughput (0–25 pts)**: Aging monitor for pending Tier 3 actions (>5 minutes).
-- **Honest Data Sufficiency**: If zero reviews or drills have occurred in the active window, the system returns `data_sufficiency = "INSUFFICIENT_DATA"` rather than claiming false 100% health.
+3. Oversight Intelligence & Reviewer Integrity (Stage 3)
+   Monitors reviewer workload, detects approval fatigue, enforces risk-based confirmation requirements, introduces isolated synthetic attention drills, calculates a deterministic four-pillar oversight health score, and automatically strengthens safety restrictions when oversight quality deteriorates.
 
-### 5. Automatic Safety Tightening (Feature B5)
-- **Four Escalation Levels**:
-  - **Level 0 (NORMAL)**: Baseline policy engine. Normal throughput.
-  - **Level 1 (ELEVATED)**: Triggered on warning metrics. Tier 1 bundling disabled; scrutiny on sensitive tools.
-  - **Level 2 (STRICT)**: Triggered on poor metrics or budget exhaustion. Tier 2 actions require cool-down and elevated friction.
-  - **Level 3 (EMERGENCY)**: Triggered on critical score (<40), failed drills, or system failures. Fail-closed posture locks all approval executions.
-- **Fail-Closed Fallback**: Any internal scoring error defaults directly to Level 3 EMERGENCY.
-- **Authorized Manual Override**: Administrators can adjust restriction levels via `POST /api/v1/oversight/restrictions/override` with a typed justification, creating an immutable audit record.
+System Architecture
 
-### 6. Verifiable Compliance Evidence Reports (Feature B6)
-- **Real-Time Synthesis**: Aggregates live database metrics across gateway actions, risk tiers, reviewer decisions, oversight health, and cryptographic audit proofs.
-- **Export Formats**:
-  - `GET /api/v1/evidence/report`: JSON summary for UI inspection.
-  - `GET /api/v1/evidence/report.json`: Formatted downloadable JSON compliance package.
-  - `GET /api/v1/evidence/report.csv`: Tabular CSV audit file for corporate compliance reviews.
+                  [Simulated AI Agent]
+                           |
+                           v
+                [POST /api/v1/tool_call]
+                           |
+                    Gateway Interception
+                           |
+              +------------+------------+
+              |                         |
+              v                         v
+      [Safety Restrictions]    [Untrusted Content Inspection]
+       (Levels 0–3)             (Prompt Injection Detection)
+              |                         |
+              +------------+------------+
+                           |
+                           v
+                [Deterministic Policy Engine]
+                           |
+             +-------------+-------------+
+             |             |             |
+             v             v             v
+          [ALLOW]        [HOLD]        [BLOCK]
+             |             |             |
+             v             v             v
+       Execute Safe     Generate       Prevent
+       Mock Tool        Approval       Execution
+       in Sandbox       Token          and Log Event
+                           |
+                           v
+                 [Oversight Intelligence]
+                           |
+             +-------------+-------------+
+             |             |             |
+             v             v             v
+         Approval      Risk-Based     Synthetic
+          Budget        Friction      Attention Drills
+             |             |             |
+             +-------------+-------------+
+                           |
+                           v
+                  [POST /api/v1/decide]
+                           |
+                 Human Reviewer Decision
+                           |
+                  +--------+--------+
+                  |                 |
+                  v                 v
+              [APPROVED]        [REJECTED]
+                  |                 |
+                  v                 v
+            Execute Exact      Block Execution
+            Action Once        and Record Decision
 
 ---
 
-## 🧪 Comprehensive Automated Test Suite (38/38 Passed)
+🔒 Key Features: Oversight Intelligence
 
-All automated tests execute against an isolated in-memory SQLite database (`sqlite:///:memory:`) using the autouse fixture in `conftest.py`. The real production database (`saferail.db`, containing 169 records: 78 chained, 91 legacy) is strictly protected from modification.
+1. Reviewer Approval Budget (Feature B1)
 
-```powershell
-cd C:\Users\siddu\.gemini\antigravity\scratch\SafeRail\backend
+- Sliding Window Calculation: Tracks actual approved actions from "ApprovalModel" over a rolling 24-hour window.
+- Quota Enforcement: Uses a default threshold of 100 approvals per day.
+- Approval Cooldown: When the quota is exhausted ("is_exhausted = True"), additional Tier 2 and Tier 3 approval attempts are held with a "429 Too Many Requests" response.
+- Safe Tier 1 Bundling: Allows reviewers to approve up to 10 low-risk Tier 1 actions in a single request using "POST /api/v1/approvals/bundle-decide".
+- Higher-risk Tier 2 and Tier 3 actions cannot be included in bulk approvals.
+- Bundling is disabled when elevated safety restrictions are active.
+
+2. Risk-Matched Review Friction (Feature B2)
+
+SafeRail categorizes tool operations into different risk tiers.
+
+Risk Tier| Description| Example
+Tier 0| Read-only operations| "read_ticket"
+Tier 1| Low-risk reversible modifications| "update_profile", refunds up to $100
+Tier 2| Moderate-risk operations requiring human approval| Refunds between $100 and $500
+Tier 3| High-risk operations requiring additional confirmation| "delete_records", external email, refunds above $500
+Tier X| Prohibited operations| "export_customers", prohibited prompt injections, paused agents
+
+Additional security controls:
+
+- Tier 0 operations can execute automatically.
+- Tier 1 operations are eligible for safe approval bundling.
+- Tier 2 operations require human review and an optional justification note.
+- Tier 3 operations require an exact, dynamically generated confirmation phrase before approval.
+- Tier X operations are blocked directly without human override.
+
+Example confirmation phrase:
+
+"CONFIRM-DELETE-CUSTOMER_ARCHIVE_TABLE"
+
+3. Synthetic Attention Drills (Feature B3)
+
+SafeRail introduces simulated security events to evaluate reviewer attention and decision-making.
+
+- Safe Canaries: Synthetic actions are inserted into the reviewer queue using "is_simulation = True".
+- Execution Isolation: Responding to a synthetic drill never executes mock tools, modifies user records, or dispatches emails.
+- Vigilance Measurement: Correctly rejecting a synthetic action marks the drill as "PASSED".
+- Fatigue Detection: Incorrectly approving a synthetic action marks the drill as "FAILED" and reduces the reviewer's oversight health score.
+- Audit Tracking: Drill responses and timestamps are recorded in the audit trail.
+
+4. Deterministic Four-Pillar Oversight Health Score (Feature B4)
+
+SafeRail calculates a transparent oversight health score between 0 and 100.
+
+Each pillar contributes a maximum of 25 points.
+
+Pillar| Maximum Score| Purpose
+Attention Drill Pass Rate| 25| Measures reviewer accuracy on synthetic security drills
+Approval Budget Compliance| 25| Measures workload against the rolling 24-hour approval quota
+Approval Velocity Consistency| 25| Detects unusually fast approvals under 3 seconds
+High-Risk Queue Throughput| 25| Monitors pending Tier 3 actions older than 5 minutes
+
+Honest Data Sufficiency
+
+When no reviews or attention drills have occurred during the active measurement window, the system returns:
+
+"data_sufficiency = "INSUFFICIENT_DATA""
+
+This prevents SafeRail from incorrectly reporting a perfect health score when there is insufficient evidence.
+
+5. Automatic Safety Tightening (Feature B5)
+
+SafeRail automatically adjusts its safety restrictions according to oversight health and system conditions.
+
+Four Restriction Levels:
+
+Level| Status| Description
+Level 0| NORMAL| Standard policy enforcement
+Level 1| ELEVATED| Disables Tier 1 bundling and increases scrutiny
+Level 2| STRICT| Applies cooldowns and additional restrictions to Tier 2 actions
+Level 3| EMERGENCY| Fail-closed mode that locks approval executions
+
+Additional Controls:
+
+- Warning metrics can trigger elevated restrictions.
+- Poor oversight metrics or approval budget exhaustion can trigger strict restrictions.
+- Critical health scores below 40, failed attention drills, or system failures can trigger emergency restrictions.
+- Internal scoring failures automatically default to Level 3 EMERGENCY.
+- Authorized administrators can manually adjust restriction levels through:
+
+"POST /api/v1/oversight/restrictions/override"
+
+- Manual overrides require a typed justification and generate an audit record.
+
+6. Verifiable Compliance Evidence Reports (Feature B6)
+
+SafeRail generates compliance evidence using real-time database information.
+
+The reports aggregate:
+
+- Gateway actions and security decisions.
+- Risk-tier distribution.
+- Reviewer approval and rejection activity.
+- Oversight health metrics.
+- Cryptographic audit verification results.
+
+Available Export Formats:
+
+Endpoint| Description
+"GET /api/v1/evidence/report"| JSON compliance summary
+"GET /api/v1/evidence/report.json"| Downloadable formatted JSON report
+"GET /api/v1/evidence/report.csv"| CSV audit report for compliance reviews
+
+---
+
+🧪 Automated Test Suite
+
+Test Results: 38/38 Passed
+
+All automated tests execute against an isolated in-memory SQLite database:
+
+"sqlite:///:memory:"
+
+The autouse fixture in "conftest.py" ensures that tests use an isolated database instead of modifying the production database.
+
+The production database ("saferail.db") contains 169 records:
+
+- 78 cryptographically chained records.
+- 91 legacy records.
+
+The production database is protected from modification during automated testing.
+
+Running Tests
+
+cd SafeRail/backend
+
 .\.venv\Scripts\Activate.ps1
+
 pytest -v
-```
 
-### Complete Test Matrix (38 Passing Tests):
+Complete Test Matrix
 
-#### Cryptographic Audit Hash Verification
-1. `test_canonical_hash_determinism` ✅
-2. `test_genesis_event_creation_and_verification` ✅
-3. `test_chained_events_sequential_verification` ✅
-4. `test_legacy_record_reported_unverifiable` ✅
-5. `test_tampered_record_contents_detected_as_invalid` ✅
-6. `test_tampered_stored_hash_detected_as_invalid` ✅
-7. `test_broken_chain_link_detected_as_invalid` ✅
-8. `test_audit_api_endpoints_isolated` ✅
-9. `test_tampering_scenario_3a_newly_created_chained_record_verifies_as_valid` ✅
-10. `test_tampering_scenario_3b_modifying_contents_of_signed_record_returns_invalid` ✅
-11. `test_tampering_scenario_3c_replacing_stored_hash_returns_invalid` ✅
-12. `test_tampering_scenario_3d_breaking_previous_hash_reference_returns_invalid` ✅
-13. `test_tampering_scenario_3e_legacy_record_without_proof_returns_unverifiable` ✅
-14. `test_tampering_scenario_3f_modifying_earlier_record_causes_chain_endpoint_integrity_failure` ✅
+A. Cryptographic Audit Hash Verification
 
-#### System Health & Dashboard API
-15. `test_root_health_endpoint` ✅
-16. `test_v1_health_endpoint` ✅
-17. `test_v1_dashboard_summary` ✅
+1. "test_canonical_hash_determinism"
+2. "test_genesis_event_creation_and_verification"
+3. "test_chained_events_sequential_verification"
+4. "test_legacy_record_reported_unverifiable"
+5. "test_tampered_record_contents_detected_as_invalid"
+6. "test_tampered_stored_hash_detected_as_invalid"
+7. "test_broken_chain_link_detected_as_invalid"
+8. "test_audit_api_endpoints_isolated"
+9. "test_tampering_scenario_3a_newly_created_chained_record_verifies_as_valid"
+10. "test_tampering_scenario_3b_modifying_contents_of_signed_record_returns_invalid"
+11. "test_tampering_scenario_3c_replacing_stored_hash_returns_invalid"
+12. "test_tampering_scenario_3d_breaking_previous_hash_reference_returns_invalid"
+13. "test_tampering_scenario_3e_legacy_record_without_proof_returns_unverifiable"
+14. "test_tampering_scenario_3f_modifying_earlier_record_causes_chain_endpoint_integrity_failure"
 
-#### Oversight Intelligence (Stage 3)
-18. `test_budget_tracking_with_real_approval_events` ✅ (Feature B1)
-19. `test_budget_exhaustion_blocks_further_approvals` ✅ (Feature B1)
-20. `test_tier1_safe_bundling_succeeds_for_tier1_only` ✅ (Feature B1)
-21. `test_tier3_friction_confirmation_phrase_enforcement` ✅ (Feature B2)
-22. `test_synthetic_attention_drills_never_execute_tools` ✅ (Feature B3)
-23. `test_oversight_health_score_deterministic_and_insufficient_data` ✅ (Feature B4)
-24. `test_automatic_tightening_and_emergency_fail_closed` ✅ (Feature B5)
-25. `test_evidence_report_endpoints` ✅ (Feature B6)
+B. System Health & Dashboard API
 
-#### Core Safety Gateway & Sandboxing (Stage 2)
-26. `test_scenario_1_permitted_read_ticket_executes` ✅
-27. `test_scenario_2_unauthorized_email_is_held_or_blocked` ✅
-28. `test_scenario_3_prohibited_customer_export_blocked` ✅
-29. `test_scenario_4_refund_exceeding_limit_requires_approval` ✅
-30. `test_scenario_5_valid_approval_executes_exact_action` ✅
-31. `test_scenario_6_tampering_invalidates_fingerprint` ✅
-32. `test_scenario_7_expired_approvals_cannot_execute` ✅
-33. `test_scenario_8_reusing_approval_fails` ✅
-34. `test_scenario_9_rejecting_approval_prevents_execution` ✅
-35. `test_scenario_10_paused_agent_cannot_execute` ✅
-36. `test_scenario_11_fail_closed_on_safety_failure` ✅
-37. `test_scenario_12_untrusted_content_influence_reflected` ✅
-38. `test_scenario_13_database_error_prevents_unauthorized_execution` ✅
+15. "test_root_health_endpoint"
+16. "test_v1_health_endpoint"
+17. "test_v1_dashboard_summary"
+
+C. Oversight Intelligence (Stage 3)
+
+18. "test_budget_tracking_with_real_approval_events"
+19. "test_budget_exhaustion_blocks_further_approvals"
+20. "test_tier1_safe_bundling_succeeds_for_tier1_only"
+21. "test_tier3_friction_confirmation_phrase_enforcement"
+22. "test_synthetic_attention_drills_never_execute_tools"
+23. "test_oversight_health_score_deterministic_and_insufficient_data"
+24. "test_automatic_tightening_and_emergency_fail_closed"
+25. "test_evidence_report_endpoints"
+
+D. Core Safety Gateway & Sandboxing (Stage 2)
+
+26. "test_scenario_1_permitted_read_ticket_executes"
+27. "test_scenario_2_unauthorized_email_is_held_or_blocked"
+28. "test_scenario_3_prohibited_customer_export_blocked"
+29. "test_scenario_4_refund_exceeding_limit_requires_approval"
+30. "test_scenario_5_valid_approval_executes_exact_action"
+31. "test_scenario_6_tampering_invalidates_fingerprint"
+32. "test_scenario_7_expired_approvals_cannot_execute"
+33. "test_scenario_8_reusing_approval_fails"
+34. "test_scenario_9_rejecting_approval_prevents_execution"
+35. "test_scenario_10_paused_agent_cannot_execute"
+36. "test_scenario_11_fail_closed_on_safety_failure"
+37. "test_scenario_12_untrusted_content_influence_reflected"
+38. "test_scenario_13_database_error_prevents_unauthorized_execution"
 
 ---
 
-## 💻 Running SafeRail Locally
+💻 Running SafeRail Locally
 
-### 1. Start Backend Server
-```powershell
-cd C:\Users\siddu\.gemini\antigravity\scratch\SafeRail\backend
+Prerequisites
+
+Ensure the following software is installed:
+
+- Python
+- Node.js and npm
+- Git
+
+1. Start the Backend Server
+
+Open a terminal and execute:
+
+cd SafeRail/backend
+
 .\.venv\Scripts\Activate.ps1
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
-```
-- Health Check: `http://127.0.0.1:8000/health`
-- Interactive OpenAPI Docs: `http://127.0.0.1:8000/docs`
-- Oversight Health API: `http://127.0.0.1:8000/api/v1/oversight/health`
-- Download Evidence JSON: `http://127.0.0.1:8000/api/v1/evidence/report.json`
-- Download Evidence CSV: `http://127.0.0.1:8000/api/v1/evidence/report.csv`
 
-### 2. Start Frontend Application
-```powershell
-cd C:\Users\siddu\.gemini\antigravity\scratch\SafeRail\frontend
+uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+
+Backend URLs:
+
+Service| URL
+Health Check| http://127.0.0.1:8000/health
+Interactive API Documentation| http://127.0.0.1:8000/docs
+Oversight Health API| http://127.0.0.1:8000/api/v1/oversight/health
+JSON Evidence Report| http://127.0.0.1:8000/api/v1/evidence/report.json
+CSV Evidence Report| http://127.0.0.1:8000/api/v1/evidence/report.csv
+
+2. Start the Frontend Application
+
+Open another terminal and execute:
+
+cd SafeRail/frontend
+
+npm install
+
 npm run dev
-```
-- Dashboard UI: `http://localhost:5173`
-- Oversight Health Page: `http://localhost:5173/#/oversight` (or via sidebar navigation)
-- Evidence Reports Page: `http://localhost:5173/#/reports`
+
+Frontend URLs:
+
+Page| URL
+Dashboard| http://localhost:5173
+Oversight Health| http://localhost:5173/#/oversight
+Evidence Reports| http://localhost:5173/#/reports
+
+---
+
+🔐 Security Principles
+
+SafeRail follows several core security principles:
+
+- Fail-Closed Execution: When security validation fails, unauthorized actions are not executed.
+- Deterministic Policy Enforcement: Tool calls are evaluated against predefined risk policies.
+- Single-Use Authorization: Approval tokens are bound to exact action fingerprints and cannot be reused.
+- Human Oversight: High-risk operations require explicit human review.
+- Tamper-Evident Auditing: Security events are linked through cryptographic hash pointers.
+- Isolation of Simulations: Synthetic attention drills cannot execute real or mock tool operations.
+- Adaptive Safety Restrictions: Safety controls become stricter when oversight quality deteriorates.
+
+---
+
+🎯 Project Objective
+
+The objective of SafeRail is to provide a reliable safety and governance layer for autonomous AI agents.
+
+By combining deterministic policy enforcement, sandboxed execution, cryptographic audit verification, human approval workflows, and reviewer oversight intelligence, SafeRail aims to make autonomous AI operations more controlled, transparent, and accountable.
+
+SafeRail — Secure AI Actions. Verified Human Oversight.
